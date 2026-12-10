@@ -371,6 +371,14 @@ def _make_param_metavar(param: Any, ctx: RichContext) -> str:
     return str(param.make_metavar())
 
 
+def _is_count_option(param: Any) -> bool:
+    # Click renders no metavar for a count option: `Option.get_help_spec()` only appends
+    # one when `not self.is_flag and not self.count`. The `IntRange(0, None)` type click
+    # assigns to count options is an implementation detail, and showing it would suggest
+    # the option takes a value.
+    return bool(getattr(param, "count", False)) and not is_argument(param)
+
+
 def _get_parameter_metavar(
     param: click.Argument | click.Option | RichParameter,
     ctx: RichContext,
@@ -378,6 +386,8 @@ def _get_parameter_metavar(
     append: bool = True,
     show_range: bool = False,
 ) -> Text | None:
+    if _is_count_option(param):
+        return None
     metavar_str = _make_param_metavar(param, ctx)
     # Do it ourselves if this is a positional argument
     if is_argument(param) and param.name is not None and re.match(rf"\[?{param.name.upper()}]?", metavar_str):
@@ -405,6 +415,8 @@ def _get_parameter_help_metavar_col(
     formatter: RichHelpFormatter,
     show_range: bool = True,
 ) -> Text | None:
+    if _is_count_option(param):
+        return None
     # Column for a metavar, if we have one
     metavar = Text(style=formatter.config.style_metavar, overflow="fold")
     metavar_str = _make_param_metavar(param, ctx)

@@ -94,3 +94,51 @@ def test_metavars_help_flipped_help_string(cli_runner: CliRunner, cli: rich_clic
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 """)
     assert result.stderr == snapshot("")
+
+
+def test_count_option_has_no_metavar(cli_runner: CliRunner) -> None:
+    @rich_click.command()
+    @rich_click.option("-v", "--verbose", count=True, help="Increase verbosity.")
+    @rich_click.option("-q", "--quiet", count=True, metavar="LEVEL", help="Reduce verbosity.")
+    def cli(verbose: int, quiet: int) -> None:
+        """Count options take no value, so they get no metavar."""
+
+    result = cli_runner.invoke(cli, "--help")
+    assert result.exit_code == 0
+    assert result.stdout == snapshot("""\
+                                                                                                    \n\
+ Usage: cli [OPTIONS]                                                                               \n\
+                                                                                                    \n\
+ Count options take no value, so they get no metavar.                                               \n\
+                                                                                                    \n\
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --verbose  -v  Increase verbosity.                                                               │
+│ --quiet    -q  Reduce verbosity.                                                                 │
+│ --help         Show this message and exit.                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+""")
+
+
+def test_count_option_has_no_metavar_appended(cli_runner: CliRunner) -> None:
+    @rich_click.command()
+    @rich_click.option("-v", "--verbose", count=True, help="Increase verbosity.")
+    def cli(verbose: int) -> None:
+        """Count options take no value, so they get no metavar."""
+
+    with pytest.warns(PendingDeprecationWarning):
+        cfg = RichHelpConfiguration.load_from_globals(show_metavars_column=False, append_metavars_help=True)
+    cli = rich_click.rich_config(help_config=cfg)(cli)
+
+    result = cli_runner.invoke(cli, "--help")
+    assert result.exit_code == 0
+    assert result.stdout == snapshot("""\
+                                                                                                    \n\
+ Usage: cli [OPTIONS]                                                                               \n\
+                                                                                                    \n\
+ Count options take no value, so they get no metavar.                                               \n\
+                                                                                                    \n\
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────╮
+│ --verbose  -v  Increase verbosity.                                                               │
+│ --help         Show this message and exit.                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+""")
