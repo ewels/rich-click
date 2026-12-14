@@ -215,6 +215,8 @@ class RichHelpFormatter(click.HelpFormatter):
         self,
         text: str | Text | Markdown,
         style: StyleType = "",
+        *,
+        dedent: bool = True,
     ) -> Text | Markdown | RichClickRST:
         """
         Take a string, remove indentations, and return styled text.
@@ -226,6 +228,8 @@ class RichHelpFormatter(click.HelpFormatter):
         Args:
             text: Text to style.
             style: Rich style to apply.
+            dedent: Remove indentation with `inspect.cleandoc()`. Set to False when the
+                text is already dedented, so that indentation after the first line is kept.
 
         Returns:
             Text, Markdown, or RichClickRST: Styled text object
@@ -240,7 +244,10 @@ class RichHelpFormatter(click.HelpFormatter):
             return text
 
         # Remove indentations from input text
-        text = inspect.cleandoc(text)
+        if dedent:
+            text = inspect.cleandoc(text)
+        else:
+            text = text.strip("\n")
 
         kw: dict[str, Any]
         if self.config.text_markup != "rich":

@@ -210,7 +210,9 @@ def _get_split_help_text(
             remaining_lines = "".join(help_text_buf)
         else:
             remaining_lines = lb.join(remaining_paragraphs)
-        yield formatter.rich_text(remaining_lines, formatter.config.style_helptext)
+        # The help text was already dedented above. Dedenting it again here would strip
+        # the indentation of lines after the first one, e.g. in `\b` blocks.
+        yield formatter.rich_text(remaining_lines, formatter.config.style_helptext, dedent=False)
 
 
 def _get_deprecated_text(
