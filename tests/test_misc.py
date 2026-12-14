@@ -172,3 +172,39 @@ def test_version_option_finds_caller_package(cli_runner: CliRunner) -> None:
     res = cli_runner.invoke(cli, ["--version"])
     assert isinstance(res.exception, RuntimeError)
     assert "'tests' is not installed" in str(res.exception)
+
+
+def test_no_rewrap_block_keeps_indentation(cli_runner: CliRunner) -> None:
+    @rich_click.command()
+    def cli() -> None:
+        """This is a command.
+
+        \b
+        Examples
+            $ foo
+            $ foo bar
+        """
+
+    res = cli_runner.invoke(cli, ["--help"])
+    assert res.exit_code == 0, res.output
+    lines = [line.rstrip() for line in res.output.splitlines()]
+    assert lines[lines.index(" Examples") + 1 :][:2] == ["     $ foo", "     $ foo bar"]
+
+
+def test_markdown_code_block_keeps_indentation(cli_runner: CliRunner) -> None:
+    @rich_click.command()
+    @rich_click.rich_config(help_config={"text_markup": "markdown"})
+    def cli() -> None:
+        """This is a command.
+
+        Examples:
+
+            $ foo
+            $ foo bar
+        """
+
+    res = cli_runner.invoke(cli, ["--help"])
+    assert res.exit_code == 0, res.output
+    lines = [line.strip() for line in res.output.splitlines()]
+    assert "$ foo" in lines
+    assert "$ foo bar" in lines
