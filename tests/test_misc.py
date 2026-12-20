@@ -208,3 +208,44 @@ def test_markdown_code_block_keeps_indentation(cli_runner: CliRunner) -> None:
     lines = [line.strip() for line in res.output.splitlines()]
     assert "$ foo" in lines
     assert "$ foo bar" in lines
+
+
+def test_rich_text_override_with_old_signature(cli_runner: CliRunner) -> None:
+    from rich_click.rich_help_formatter import RichHelpFormatter
+
+    class MyFormatter(RichHelpFormatter):
+        def rich_text(self, text, style=""):  # type: ignore[no-untyped-def]
+            return super().rich_text(text, style)
+
+    class MyContext(RichContext):
+        formatter_class = MyFormatter
+
+    @rich_click.command()
+    def cli() -> None:
+        """This is a command.
+
+        \b
+        Examples
+            $ foo
+            $ foo bar
+        """
+
+    cli.context_class = MyContext
+
+    res = cli_runner.invoke(cli, ["--help"])
+    assert res.exit_code == 0, res.output
+    lines = [line.rstrip() for line in res.output.splitlines()]
+    assert lines[lines.index(" Examples") + 1 :][:2] == ["     $ foo", "     $ foo bar"]
+
+
+def test_whitespace_only_line_does_not_indent_next_line(cli_runner: CliRunner) -> None:
+    # The "blank" line between the two paragraphs has 8 spaces in it.
+    @rich_click.command(help="Summary.\n\n    Details here.\n        \n    More details.\n    ")
+    def cli() -> None:
+        pass
+
+    res = cli_runner.invoke(cli, ["--help"])
+    assert res.exit_code == 0, res.output
+    lines = [line.rstrip() for line in res.output.splitlines()]
+    assert " Details here." in lines
+    assert " More details." in lines

@@ -182,6 +182,15 @@ def _get_split_help_text(
                     _list = False
                     _first = True
                     for p in para.split("\n"):
+                        if not p.strip():
+                            # A line with only spaces is a blank line. Without this, the
+                            # next line would be added after the spaces and get indented.
+                            _continuation = False
+                            _list = False
+                            if not _first:
+                                help_text_buf.append("\n")
+                            _first = True
+                            continue
                         if any(p.startswith(_) for _ in ["* ", "- "]):
                             _continuation = False
                             if not _first:
@@ -210,9 +219,12 @@ def _get_split_help_text(
             remaining_lines = "".join(help_text_buf)
         else:
             remaining_lines = lb.join(remaining_paragraphs)
-        # The help text was already dedented above. Dedenting it again here would strip
-        # the indentation of lines after the first one, e.g. in `\b` blocks.
-        yield formatter.rich_text(remaining_lines, formatter.config.style_helptext, dedent=False)
+        # The help text was already dedented in _get_help_text(), but rich_text() dedents
+        # again with inspect.cleandoc(). That would strip the indentation of lines after the
+        # first one, e.g. in `\b` blocks. cleandoc() ignores the first line when it looks for
+        # the common indentation, so start with an empty line. Then the indentation is kept
+        # whenever one line has none, e.g. the title line of a `\b` block.
+        yield formatter.rich_text("\n" + remaining_lines, formatter.config.style_helptext)
 
 
 def _get_deprecated_text(
