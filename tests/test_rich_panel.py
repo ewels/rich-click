@@ -12,7 +12,6 @@ from rich_click import (
     RichCommandPanel,
     RichContext,
     RichGroup,
-    RichHelpFormatter,
     RichOptionPanel,
     group,
 )
@@ -89,7 +88,7 @@ def test_rich_panel_can_be_printed_directly_after_render(cli: RichGroup) -> None
         rich_ctx = cast(RichContext, ctx)
         formatter = rich_ctx.make_formatter()
         panel = RichOptionPanel("Options", options=["--foo"], help="Panel help.")
-        rendered_panel = panel.render(cli, rich_ctx, cast(RichHelpFormatter, formatter))
+        rendered_panel = panel.render(cli, rich_ctx, formatter)
 
         console = Console(width=100, color_system=None, force_terminal=True)
         with console.capture() as capture:
