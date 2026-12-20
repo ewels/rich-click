@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from click import Argument as Argument
 from click import Command as Command
@@ -75,7 +75,7 @@ def get_command_decorator(cls: type[Any]) -> Callable[..., Any] | None:
     decorator: Callable[..., Any]
     for command_cls, decorator in reversed(_COMMAND_DECORATORS):
         if issubclass(cls, command_cls):
-            return decorator
+            return cast(Callable[..., Any], decorator)
     return None
 
 
