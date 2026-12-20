@@ -11,7 +11,7 @@ url: "https://ewels.github.io/rich-click/latest/api/rich_click/testing/"
 
 Test helpers for CLIs that use Rich for output and prompts.
 
-[View source](https://github.com/ewels/rich-click/blob/325c5b33cc2fd11600ee3d607e82fd2e32a88d0c/src/rich_click/testing.py#L1-L1)
+[View source](https://github.com/ewels/rich-click/blob/359e9807cfe4d2c7df96c74720a2c19b73c32e13/src/rich_click/testing.py#L1-L1)
 
 ## rich_click.testing.CliRunner
 
@@ -35,7 +35,7 @@ While a command runs:
 - Environment variables that change Rich output (`FORCE_COLOR`, `NO_COLOR`, `COLUMNS`, ...)
   are unset or pinned, unless given in `env`.
 
-[View source](https://github.com/ewels/rich-click/blob/325c5b33cc2fd11600ee3d607e82fd2e32a88d0c/src/rich_click/testing.py#L33-L113)
+[View source](https://github.com/ewels/rich-click/blob/359e9807cfe4d2c7df96c74720a2c19b73c32e13/src/rich_click/testing.py#L33-L113)
 
 ### rich_click.testing.CliRunner.isolation
 
@@ -45,4 +45,4 @@ While a command runs:
 def isolation(input: str | bytes | IO[Any] | None = None, env: Mapping[str, str | None] | None = None, color: bool = False) -> Iterator[Any]
 ```
 
-[View source](https://github.com/ewels/rich-click/blob/325c5b33cc2fd11600ee3d607e82fd2e32a88d0c/src/rich_click/testing.py#L48-L113)
+[View source](https://github.com/ewels/rich-click/blob/359e9807cfe4d2c7df96c74720a2c19b73c32e13/src/rich_click/testing.py#L48-L113)

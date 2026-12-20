@@ -14,7 +14,7 @@ rich-click is a minimal Python module to combine the efforts of the excellent pa
 The intention is to provide attractive help output from Click, formatted with Rich, with minimal
 customization required.
 
-[View source](https://github.com/ewels/rich-click/blob/325c5b33cc2fd11600ee3d607e82fd2e32a88d0c/src/rich_click/__init__.py#L1-L1)
+[View source](https://github.com/ewels/rich-click/blob/359e9807cfe4d2c7df96c74720a2c19b73c32e13/src/rich_click/__init__.py#L1-L1)
 
 **Modules**
 
