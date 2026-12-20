@@ -470,7 +470,7 @@ def _resolve_panels_from_config(
     # Step 1: get valid name(s) for the command currently being executed
     assert panel_cls._object_attr is not NotImplemented, "RichPanel must have a defined _object_attr"
 
-    cmd_name = ctx.command.name
+    cmd_name = ctx.command.name if ctx.command.name is not None else ctx.command_path
     _ctx: RichContext = ctx
     while _ctx.parent is not None:
         _ctx = _ctx.parent  # type: ignore[assignment]
