@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from fnmatch import fnmatch
 from typing import (
     TYPE_CHECKING,
@@ -20,6 +20,7 @@ from rich_click.utils import CommandGroupDict, OptionGroupDict
 
 if TYPE_CHECKING:
     from rich.box import Box
+    from rich.console import Console, ConsoleOptions, RenderResult
     from rich.panel import Panel
     from rich.style import StyleType
     from rich.table import Table
@@ -63,6 +64,7 @@ class RichPanel(Generic[CT, ColT]):
         self.column_types = column_types
         self.inline_help_in_title = inline_help_in_title
         self.title_style = title_style
+        self._rendered_panel: Panel | None = None
 
     @property
     def objects(self) -> list[str]:
@@ -124,6 +126,82 @@ class RichPanel(Generic[CT, ColT]):
         ctx: RichContext,
         formatter: RichHelpFormatter,
     ) -> Table:
+        """Build the styled table for this panel, without rows.
+
+        The table is built from the panel's table styles and the styles from
+        the configuration. Subclasses add columns in
+        :meth:`_configure_table`, and rows are added separately by
+        :meth:`add_rows`.
+        """
+        table = self._get_base_table(**self._get_table_styles(formatter))
+        self._configure_table(table, command, ctx, formatter)
+        return table
+
+    def add_rows(
+        self,
+        table: Table,
+        command: RichCommand,
+        ctx: RichContext,
+        formatter: RichHelpFormatter,
+    ) -> None:
+        """Add the panel's rows to a table constructed by :meth:`get_table`.
+
+        The rows come from :meth:`_get_rows` and the column headers from
+        :meth:`_get_headers`. Columns that are empty for every row are
+        omitted.
+        """
+        rows = list(self._get_rows(command, ctx, formatter))
+        headers = self._get_headers(formatter)
+
+        filtered = [(h, c) for h, c in zip(headers, zip(*rows)) if any(cell for cell in c)]
+        headers = [h for h, _ in filtered]
+        rows = [list(row) for row in zip(*[c for _, c in filtered])] if filtered else []
+
+        for row in rows:
+            table.add_row(*row)
+
+        for col, header in zip(table.columns, headers):
+            col.header = header
+
+    def _get_table_styles(self, formatter: RichHelpFormatter) -> dict[str, Any]:
+        """Return the keyword arguments used to build this panel's table."""
+        raise NotImplementedError()
+
+    def _configure_table(
+        self,
+        table: Table,
+        command: RichCommand,
+        ctx: RichContext,
+        formatter: RichHelpFormatter,
+    ) -> None:
+        """Add columns to a table built by :meth:`get_table`.
+
+        The default implementation does nothing.
+        """
+
+    def _get_rows(
+        self,
+        command: RichCommand,
+        ctx: RichContext,
+        formatter: RichHelpFormatter,
+    ) -> Iterable[list[Any]]:
+        """Return the rows for this panel, without headers."""
+        raise NotImplementedError()
+
+    def _get_headers(self, formatter: RichHelpFormatter) -> list[str]:
+        """Return the column headers for this panel."""
+        raise NotImplementedError()
+
+    def _get_panel_styles(self, formatter: RichHelpFormatter) -> dict[str, Any]:
+        """Return the keyword arguments used to build this panel."""
+        raise NotImplementedError()
+
+    def _get_title_style(self, formatter: RichHelpFormatter) -> StyleType:
+        """Return the style used for this panel's title."""
+        raise NotImplementedError()
+
+    def _get_help_style(self, formatter: RichHelpFormatter) -> StyleType:
+        """Return the style used for this panel's help text."""
         raise NotImplementedError()
 
     def _get_base_panel(self, table: Table, **defaults: Any) -> Panel:
@@ -148,7 +226,64 @@ class RichPanel(Generic[CT, ColT]):
         ctx: RichContext,
         formatter: RichHelpFormatter,
     ) -> Panel:
-        raise NotImplementedError()
+        """Build the table, add its rows, and wrap everything in a panel.
+
+        The result is cached on the panel object, so the panel itself can be
+        passed to Rich's rendering APIs afterwards (see
+        :meth:`__rich_console__`).
+        """
+        from rich.containers import Renderables
+        from rich.text import Text
+
+        from rich_click.rich_help_rendering import RichClickRichPanel
+
+        table = self.get_table(command, ctx, formatter)
+        self.add_rows(table, command, ctx, formatter)
+        inner: Any = table
+
+        p_styles = self._get_panel_styles(formatter)
+        if self.panel_class is None or issubclass(self.panel_class, RichClickRichPanel):
+            p_styles["title_padding"] = formatter.config.panel_title_padding
+
+        title_style = self._get_title_style(formatter)
+        title = formatter.config.panel_title_string.format(self.name)
+
+        if self.help:
+            help_style = self._get_help_style(formatter)
+            inline_help_in_title = (
+                formatter.config.panel_inline_help_in_title
+                if self.inline_help_in_title is None
+                else self.inline_help_in_title
+            )
+
+            if inline_help_in_title:
+                p_styles["title"] = Text("", overflow="ellipsis").join(
+                    [
+                        Text(title, style=title_style),
+                        Text(formatter.config.panel_inline_help_delimiter),
+                        Text(self.help, style=help_style),
+                    ]
+                )
+            else:
+                p_styles["title"] = Text(title, style=title_style)
+                inner = Renderables([formatter.rich_text(self.help, style=help_style), inner])
+        else:
+            p_styles["title"] = Text(title, style=title_style)
+        panel = self._get_base_panel(inner, **p_styles)
+        self._rendered_panel = panel
+        return panel
+
+    def __rich_console__(self, console: Console, options: ConsoleOptions) -> RenderResult:
+        """Render the last panel built by :meth:`render`.
+
+        This makes a ``RichPanel`` directly usable with Rich APIs such as
+        ``console.print()`` and ``Live`` once :meth:`render` has been called.
+        """
+        if self._rendered_panel is None:
+            raise RuntimeError(
+                "RichPanel has not been rendered yet; call render(command, ctx, formatter) before printing it."
+            )
+        yield self._rendered_panel
 
     def __repr__(self) -> str:
         return f"<{self.__class__.__name__} {self.name}>"
@@ -189,13 +324,8 @@ class RichOptionPanel(RichPanel[Parameter, OptionColumnType]):
                 continue
             yield param
 
-    def get_table(
-        self,
-        command: RichCommand,
-        ctx: RichContext,
-        formatter: RichHelpFormatter,
-    ) -> Table:
-        t_styles = {
+    def _get_table_styles(self, formatter: RichHelpFormatter) -> dict[str, Any]:
+        return {
             "show_lines": formatter.config.style_options_table_show_lines,
             "leading": formatter.config.style_options_table_leading,
             "box": formatter.config.style_options_table_box,
@@ -205,89 +335,46 @@ class RichOptionPanel(RichPanel[Parameter, OptionColumnType]):
             "padding": formatter.config.style_options_table_padding,
             "expand": formatter.config.style_options_table_expand,
         }
-        table = self._get_base_table(**t_styles)
+
+    def _get_rows(
+        self,
+        command: RichCommand,
+        ctx: RichContext,
+        formatter: RichHelpFormatter,
+    ) -> list[list[Any]]:
+        from rich_click.rich_help_rendering import get_parameter_rich_table_row
+
         rows = []
         for param in self.get_objects(command, ctx):
-            from rich_click.rich_help_rendering import get_parameter_rich_table_row
-
             cols = (
                 param.get_rich_table_row(ctx, formatter, self)
                 if isinstance(param, RichParameter)
                 else get_parameter_rich_table_row(param, ctx, formatter, self)  # type: ignore[arg-type]
             )
-
             rows.append(cols)
+        return rows
 
-        headers = [i.replace("_", " ").title() for i in formatter.config.options_table_column_types]
+    def _get_headers(self, formatter: RichHelpFormatter) -> list[str]:
+        return [i.replace("_", " ").title() for i in formatter.config.options_table_column_types]
 
-        filtered = [(h, c) for h, c in zip(headers, zip(*rows)) if any(cell for cell in c)]
-        headers = [h for h, _ in filtered]
-        rows = [list(row) for row in zip(*[c for _, c in filtered])] if filtered else []
-
-        for row in rows:
-            table.add_row(*row)
-
-        for col, header in zip(table.columns, headers):
-            col.header = header
-
-        return table
-
-    def render(
-        self,
-        command: RichCommand,
-        ctx: RichContext,
-        formatter: RichHelpFormatter,
-    ) -> Panel:
-        from rich.text import Text
-
-        from rich_click.rich_help_rendering import RichClickRichPanel
-
-        inner: Any = self.get_table(command, ctx, formatter)
-
-        p_styles: dict[str, Any] = {
+    def _get_panel_styles(self, formatter: RichHelpFormatter) -> dict[str, Any]:
+        return {
             "border_style": formatter.config.style_options_panel_border,
             "title_align": formatter.config.align_options_panel,
             "box": formatter.config.style_options_panel_box,
             "padding": formatter.config.style_options_panel_padding,
             "style": formatter.config.style_options_panel_style,
         }
-        if self.panel_class is None or issubclass(self.panel_class, RichClickRichPanel):
-            p_styles["title_padding"] = formatter.config.panel_title_padding
 
+    def _get_title_style(self, formatter: RichHelpFormatter) -> StyleType:
         if self.title_style is None:
-            title_style = formatter.config.style_options_panel_title_style
-        else:
-            title_style = self.title_style
+            return formatter.config.style_options_panel_title_style
+        return self.title_style
 
-        title = formatter.config.panel_title_string.format(self.name)
-
-        if self.help:
-            if self.help_style is None:
-                help_style = formatter.config.style_options_panel_help_style
-            else:
-                help_style = self.help_style
-            if self.inline_help_in_title is None:
-                inline_help_in_title = formatter.config.panel_inline_help_in_title
-            else:
-                inline_help_in_title = self.inline_help_in_title
-
-            if inline_help_in_title:
-                p_styles["title"] = Text("", overflow="ellipsis").join(
-                    [
-                        Text(title, style=title_style),
-                        Text(formatter.config.panel_inline_help_delimiter),
-                        Text(self.help, style=help_style),
-                    ]
-                )
-            else:
-                p_styles["title"] = Text(title, style=title_style)
-                from rich.containers import Renderables
-
-                inner = Renderables([formatter.rich_text(self.help, style=help_style), inner])
-        else:
-            p_styles["title"] = Text(title, style=title_style)
-        panel = self._get_base_panel(inner, **p_styles)
-        return panel
+    def _get_help_style(self, formatter: RichHelpFormatter) -> StyleType:
+        if self.help_style is None:
+            return formatter.config.style_options_panel_help_style
+        return self.help_style
 
 
 class RichCommandPanel(RichPanel[Command, CommandColumnType]):
@@ -332,24 +419,13 @@ class RichCommandPanel(RichPanel[Command, CommandColumnType]):
             else:
                 continue
 
-    def get_table(
+    def _configure_table(
         self,
+        table: Table,
         command: RichCommand,
         ctx: RichContext,
         formatter: RichHelpFormatter,
-    ) -> Table:
-        t_styles = {
-            "show_lines": formatter.config.style_commands_table_show_lines,
-            "leading": formatter.config.style_commands_table_leading,
-            "box": formatter.config.style_commands_table_box,
-            "border_style": formatter.config.style_commands_table_border_style,
-            "row_styles": formatter.config.style_commands_table_row_styles,
-            "pad_edge": formatter.config.style_commands_table_pad_edge,
-            "padding": formatter.config.style_commands_table_padding,
-            "expand": formatter.config.style_commands_table_expand,
-        }
-        table = self._get_base_table(**t_styles)
-
+    ) -> None:
         # Define formatting in first column, as commands don't match highlighter regex
         # and set column ratio for first and second column, if a ratio has been set
         if formatter.config.style_commands_table_column_width_ratio is None:
@@ -366,94 +442,58 @@ class RichCommandPanel(RichPanel[Command, CommandColumnType]):
             ratio=table_column_width_ratio[1],
         )
 
-        if not is_group(command):
-            return table
+    def _get_table_styles(self, formatter: RichHelpFormatter) -> dict[str, Any]:
+        return {
+            "show_lines": formatter.config.style_commands_table_show_lines,
+            "leading": formatter.config.style_commands_table_leading,
+            "box": formatter.config.style_commands_table_box,
+            "border_style": formatter.config.style_commands_table_border_style,
+            "row_styles": formatter.config.style_commands_table_row_styles,
+            "pad_edge": formatter.config.style_commands_table_pad_edge,
+            "padding": formatter.config.style_commands_table_padding,
+            "expand": formatter.config.style_commands_table_expand,
+        }
+
+    def _get_rows(
+        self,
+        command: RichCommand,
+        ctx: RichContext,
+        formatter: RichHelpFormatter,
+    ) -> list[list[Any]]:
+        from rich_click.rich_command import RichCommandMixin
+        from rich_click.rich_help_rendering import get_command_rich_table_row
 
         rows = []
-
         for cmd in self.get_objects(command, ctx):
-            from rich_click.rich_command import RichCommandMixin
-            from rich_click.rich_help_rendering import get_command_rich_table_row
-
             cols = (
                 cmd.get_rich_table_row(ctx, formatter, self)
                 if isinstance(cmd, RichCommandMixin)
                 else get_command_rich_table_row(cmd, ctx, formatter, self)
             )
-
             rows.append(cols)
+        return rows
 
-        headers = [i.replace("_", " ").title() for i in formatter.config.commands_table_column_types]
+    def _get_headers(self, formatter: RichHelpFormatter) -> list[str]:
+        return [i.replace("_", " ").title() for i in formatter.config.commands_table_column_types]
 
-        filtered = [(h, c) for h, c in zip(headers, zip(*rows)) if any(cell for cell in c)]
-        headers = [h for h, _ in filtered]
-        rows = [list(row) for row in zip(*[c for _, c in filtered])] if filtered else []
-
-        for row in rows:
-            table.add_row(*row)
-
-        for col, header in zip(table.columns, headers):
-            col.header = header
-
-        return table
-
-    def render(
-        self,
-        command: RichCommand,
-        ctx: RichContext,
-        formatter: RichHelpFormatter,
-    ) -> Panel:
-        from rich.text import Text
-
-        from rich_click.rich_help_rendering import RichClickRichPanel
-
-        inner: Any = self.get_table(command, ctx, formatter)
-
-        p_styles: dict[str, Any] = {
+    def _get_panel_styles(self, formatter: RichHelpFormatter) -> dict[str, Any]:
+        return {
             "border_style": formatter.config.style_commands_panel_border,
             "title_align": formatter.config.align_commands_panel,
             "box": formatter.config.style_commands_panel_box,
             "padding": formatter.config.style_commands_panel_padding,
             "style": formatter.config.style_commands_panel_style,
         }
-        if self.panel_class is None or issubclass(self.panel_class, RichClickRichPanel):
-            p_styles["title_padding"] = formatter.config.panel_title_padding
 
+    def _get_title_style(self, formatter: RichHelpFormatter) -> StyleType:
         if self.title_style is None:
-            title_style = formatter.config.style_commands_panel_title_style
-        else:
-            title_style = self.title_style
+            return formatter.config.style_commands_panel_title_style
+        return self.title_style
 
-        title = formatter.config.panel_title_string.format(self.name)
-
-        if self.help:
-            if self.help_style is None:
-                help_style = formatter.config.style_commands_panel_help_style
-            else:
-                help_style = self.help_style
-            if self.inline_help_in_title is None:
-                inline_help_in_title = formatter.config.panel_inline_help_in_title
-            else:
-                inline_help_in_title = self.inline_help_in_title
-
-            if inline_help_in_title:
-                p_styles["title"] = Text("", overflow="ellipsis").join(
-                    [
-                        Text(title, style=title_style),
-                        Text(formatter.config.panel_inline_help_delimiter),
-                        Text(self.help, style=help_style),
-                    ]
-                )
-            else:
-                p_styles["title"] = Text(title, style=title_style)
-                from rich.containers import Renderables
-
-                inner = Renderables([formatter.rich_text(self.help, style=help_style), inner])
-        else:
-            p_styles["title"] = Text(title, style=title_style)
-
-        panel = self._get_base_panel(inner, **p_styles)
-        return panel
+    def _get_help_style(self, formatter: RichHelpFormatter) -> StyleType:
+        if self.help_style is None:
+            return formatter.config.style_commands_panel_help_style
+        return self.help_style
 
 
 # Using config to define panels is silently deprecated.
