@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from click import Argument as Argument
 from click import Command as Command
@@ -73,9 +73,9 @@ def register_click_impl(module: Any) -> None:
 def get_command_decorator(cls: type[Any]) -> Callable[..., Any] | None:
     """Return the native command decorator for a registered click-compatible fork."""
     decorator: Callable[..., Any]
-    for command_cls, decorator in reversed(_COMMAND_DECORATORS):
+    for command_cls, decorator in _COMMAND_DECORATORS[::-1]:
         if issubclass(cls, command_cls):
-            return cast(Callable[..., Any], decorator)
+            return decorator
     return None
 
 
