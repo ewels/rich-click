@@ -456,7 +456,7 @@ class RichHelpConfiguration:
             theme_styles = theme.styles
         elif theme is not None and not force_default and theme_needs_background(theme):
             # These themes may need to query the terminal, so only resolve them
-            # when help text is actually rendered (i.e. when force_default=True).
+            # when help or errors are rendered or a live context console is requested (force_default=True).
             # Pairs are still validated now, so that bad theme names fail early.
             if raise_key_error:
                 parse_background_theme(theme)
