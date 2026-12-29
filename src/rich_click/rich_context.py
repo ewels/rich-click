@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal
 
 import click
 from click.globals import get_current_context as click_get_current_context
 
 from rich_click.rich_help_configuration import RichHelpConfiguration
-from rich_click.rich_help_formatter import RichHelpFormatter
+from rich_click.rich_help_formatter import RichHelpFormatter, create_console
 
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -36,7 +37,7 @@ class RichContextMixin(_ContextBase):
     """
 
     formatter_class: type[RichHelpFormatter] = RichHelpFormatter
-    console: Console | None = None
+    _formatter_console: Console | None = None
     export_console_as: Literal["html", "svg", "text"] | None = None
     errors_in_output_format: bool = False
     help_to_stderr: bool = False
@@ -82,11 +83,10 @@ class RichContextMixin(_ContextBase):
         else:
             self.errors_in_output_format = errors_in_output_format or self.errors_in_output_format
 
-        if rich_console is None and hasattr(parent, "console"):
-            rich_console = parent.console  # type: ignore[union-attr]
+        if rich_console is None and parent is not None:
+            rich_console = getattr(parent, "_formatter_console", None)
 
-        if rich_console is not None:
-            self.console = rich_console
+        self._formatter_console = rich_console
 
         if rich_help_config is None:
             if hasattr(parent, "help_config"):
@@ -109,13 +109,21 @@ class RichContextMixin(_ContextBase):
         else:
             self.help_config = rich_help_config
 
+    @cached_property
+    def console(self) -> Console:
+        """Return a themed stdout console, or the explicitly configured console."""
+        if self._formatter_console is not None:
+            return self._formatter_console
+        self.help_config.apply_theme(force_default=True)
+        return create_console(self.help_config, width=self.terminal_width, max_width=self.max_content_width, live=True)
+
     def make_formatter(self, error_mode: bool = False) -> RichHelpFormatter:
         """Create the Rich Help Formatter."""
         formatter = self.formatter_class(
             width=self.terminal_width,
             max_width=self.max_content_width,
             config=self.help_config,
-            console=self.console,
+            console=self._formatter_console,
             export_console_as=(self.export_console_as if not error_mode or self.errors_in_output_format else None),
         )
         return formatter

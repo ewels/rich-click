@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a lazily created, themed stdout console on `ctx.console` for Rich prompts and other command output. By default it is no longer `None`; help and errors still use a separate buffer. [[#318](https://github.com/ewels/rich-click/issues/318)]
+
 - Fixed count options (`count=True`) showing an `INTEGER RANGE` metavar in help output, where Click shows none.
 - Added light/dark terminal background detection. Themes can now be given as a pair, e.g. `RICH_CLICK_THEME="dark:nord-modern,light:solarized-modern"`, and `rich_click.detect_background()` is available for custom styles. Detection only runs when help or errors are rendered; set `RICH_CLICK_BACKGROUND=dark|light` to override it.
 - Added `nord_light` and `dracula_light` color palettes. The `nord` and `dracula` palettes switch to these automatically on light terminal backgrounds.

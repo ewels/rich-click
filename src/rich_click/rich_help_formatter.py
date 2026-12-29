@@ -54,15 +54,18 @@ def create_console(
     file: IO[str] | None = None,
     width: int | None = None,
     max_width: int | None = None,
+    *,
+    live: bool = False,
 ) -> Console:
     """
     Create a Rich console from a help configuration.
 
     Args:
         config: Help configuration to take the console settings from.
-        file: Stream to write to. If not set, the console records its output to an in-memory buffer.
+        file: Stream to write to. If not set, the console records to a buffer unless `live` is true.
         width: Width of the console. Overrides `config.width`.
         max_width: Maximum width of the console. Overrides `config.max_width`.
+        live: Write to stdout by default instead of recording help in a buffer.
 
     Returns:
         The new console.
@@ -70,28 +73,38 @@ def create_console(
     from rich.console import Console
     from rich.theme import Theme
 
-    console = Console(
-        theme=Theme(
+    styles = {
+        "option": config.style_option,
+        "command": config.style_command,
+        "argument": config.style_argument,
+        "switch": config.style_switch,
+        "metavar": config.style_metavar,
+        "metavar_sep": config.style_metavar_separator,
+        "usage": config.style_usage,
+        "deprecated": config.style_deprecated,
+    }
+    if live:
+        styles.update(
             {
-                "option": config.style_option,
-                "command": config.style_command,
-                "argument": config.style_argument,
-                "switch": config.style_switch,
-                "metavar": config.style_metavar,
-                "metavar_sep": config.style_metavar_separator,
-                "usage": config.style_usage,
-                "deprecated": config.style_deprecated,
+                "prompt": config.style_option,
+                "prompt.choices": config.style_metavar,
+                "prompt.default": config.style_option_default,
+                "prompt.invalid": config.style_aborted,
+                "prompt.invalid.choice": config.style_aborted,
             }
-        ),
+        )
+    console = Console(
+        theme=Theme(styles),
         color_system=config.color_system,
         force_terminal=config.force_terminal,
         width=width if width is not None else config.width,
-        record=True if file is None else False,
+        record=file is None and not live,
         legacy_windows=config.legacy_windows,
     )
     # Defaults for console.color_system change when file is in __init__.
     # Workaround: set file after __init__.
-    console.file = file or _EncodedStringIO()
+    if file is not None or not live:
+        console.file = file or _EncodedStringIO()
     max_width = max_width if max_width is not None else config.max_width
     if isinstance(max_width, int):
         console.width = min(max_width, console.size.width)
